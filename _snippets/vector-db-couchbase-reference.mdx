@@ -1,3 +1,7 @@
+## CouchbaseSearch Parameters
+
+`CouchbaseSearch` uses Couchbase's Search Vector Index for vector search capabilities.
+
 | Parameter | Type | Description | Default |
 |-----------|------|-------------|---------|
 | `bucket_name` | `str` | Name of the Couchbase bucket | Required |
@@ -10,4 +14,23 @@
 | `overwrite` | `bool` | Whether to overwrite existing collection | `False` |
 | `is_global_level_index` | `bool` | Whether the search index is at global level | `False` |
 | `wait_until_index_ready` | `Optional[float]` | Time in seconds to wait until the index is ready | `None` |
+| `batch_limit` | `int` | Maximum number of documents to process in a single batch (applies to both sync and async operations) | `500` |
+
+## CouchbaseQuery Parameters
+
+`CouchbaseQuery` uses Couchbase's Query Service (SQL++) with Hyperscale Vector Index (Composite Vector Index) for vector search. This is available in Couchbase Server 8.0+ and provides an alternative to Search Vector Index-based search.
+
+| Parameter | Type | Description | Default |
+|-----------|------|-------------|---------|
+| `bucket_name` | `str` | Name of the Couchbase bucket | Required |
+| `scope_name` | `str` | Name of the scope within the bucket | Required |
+| `collection_name` | `str` | Name of the collection within the scope | Required |
+| `couchbase_connection_string` | `str` | Couchbase cluster connection string | Required |
+| `cluster_options` | `ClusterOptions` | Options for configuring the Couchbase cluster connection | Required |
+| `search_type` | `Union[str, QueryVectorSearchType]` | Vector search type: `"ANN"` for approximate nearest neighbor or `"KNN"` for exact K-nearest neighbor | `"ANN"` |
+| `similarity` | `Union[str, QueryVectorSearchSimilarity]` | Similarity metric: `"COSINE"`, `"DOT"`, `"L2"`, `"EUCLIDEAN"`, `"L2_SQUARED"`, or `"EUCLIDEAN_SQUARED"` | `"COSINE"` |
+| `n_probes` | `Optional[int]` | Number of probes for ANN searches (improves accuracy at the cost of performance) | `None` |
+| `embedding_key` | `str` | Field name in documents where embeddings are stored | `"embedding"` |
+| `embedder` | `Embedder` | Embedder instance for generating embeddings | `OpenAIEmbedder()` |
+| `overwrite` | `bool` | Whether to overwrite existing collection | `False` |
 | `batch_limit` | `int` | Maximum number of documents to process in a single batch (applies to both sync and async operations) | `500` | 
