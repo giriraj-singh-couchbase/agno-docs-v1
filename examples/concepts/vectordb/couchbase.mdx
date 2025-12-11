@@ -2,7 +2,9 @@
 title: Couchbase Integration
 ---
 
-## Code
+## CouchbaseSearch Example (Search Vector Index-based)
+
+`CouchbaseSearch` uses Couchbase's Search Vector Index for vector search capabilities. This is the traditional approach for vector similarity search in Couchbase.
 
 ```python cookbook/agent_concepts/vector_dbs/couchbase.py
 import os
@@ -100,3 +102,59 @@ agent.print_response("How to make Thai curry?", markdown=True)
     </CodeGroup>
   </Step>
 </Steps>
+
+## CouchbaseQuery Example (Hyperscale Vector Index-based)
+
+`CouchbaseQuery` uses Couchbase's Query Service (SQL++) with Hyperscale Vector Index (Composite Vector Index) for vector search. Available in Couchbase Server 8.0+.
+
+```python cookbook/agent_concepts/vector_dbs/couchbase_query.py
+import os
+from agno.agent import Agent
+from agno.embedder.openai import OpenAIEmbedder
+from agno.knowledge.pdf_url import PDFUrlKnowledgeBase
+from agno.vectordb.couchbase import CouchbaseQuery
+from couchbase.options import ClusterOptions, KnownConfigProfiles
+from couchbase.auth import PasswordAuthenticator
+
+# Couchbase connection settings
+username = os.getenv("COUCHBASE_USER", "Administrator")
+password = os.getenv("COUCHBASE_PASSWORD", "password")
+connection_string = os.getenv("COUCHBASE_CONNECTION_STRING", "couchbase://localhost")
+
+# Create cluster options with authentication
+auth = PasswordAuthenticator(username, password)
+cluster_options = ClusterOptions(auth)
+cluster_options.apply_profile(KnownConfigProfiles.WanDevelopment)
+
+knowledge_base = PDFUrlKnowledgeBase(
+    urls=["https://agno-public.s3.amazonaws.com/recipes/ThaiRecipes.pdf"],
+    vector_db=CouchbaseQuery(
+        bucket_name="recipe_bucket",
+        scope_name="recipe_scope",
+        collection_name="recipes",
+        couchbase_connection_string=connection_string,
+        cluster_options=cluster_options,
+        search_type="ANN",  # Can be "ANN" or "KNN"
+        similarity="DOT",   # Can be "COSINE", "DOT", "L2", "EUCLIDEAN", etc.
+        n_probes=10,        # Number of probes for ANN search
+        embedder=OpenAIEmbedder(
+            id="text-embedding-3-large", 
+            dimensions=3072, 
+            api_key=os.getenv("OPENAI_API_KEY")
+        ),
+        overwrite=True
+    ),
+)
+
+knowledge_base.load(recreate=True)
+
+agent = Agent(knowledge=knowledge_base, show_tool_calls=True)
+agent.print_response("How to make Thai curry?", markdown=True)
+```
+
+### Key Differences
+
+- **Search Type**: Choose between `ANN` (approximate nearest neighbor) or `KNN` (exact K-nearest neighbor)
+- **Similarity Metrics**: Supports `COSINE`, `DOT`, `L2`, `EUCLIDEAN`, `L2_SQUARED`, and `EUCLIDEAN_SQUARED`
+- **Performance**: Different performance characteristics compared to Search Vector Index-based search
+- **Requirements**: Requires Couchbase Server 8.0+ with Hyperscale Vector Index support

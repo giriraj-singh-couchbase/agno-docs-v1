@@ -3,6 +3,15 @@ title: Couchbase Agent Knowledge
 sidebarTitle: Couchbase
 ---
 
+## Overview
+
+Couchbase provides two approaches for vector search in Agno:
+
+1. **CouchbaseSearch** - Uses Search Vector Index for vector search
+2. **CouchbaseQuery** - Uses Query Service (SQL++) with Hyperscale Vector Index (or Composite Vector Index) for vector search (Couchbase Server 8.0+)
+
+Both approaches support the same agent and knowledge base patterns, with differences in how they perform vector similarity search internally.
+
 ## Setup
 
 ### Local Setup (Docker)
@@ -46,7 +55,9 @@ For Capella, set `COUCHBASE_CONNECTION_STRING` to your Capella connection string
 pip install couchbase
 ```
 
-## Example
+## CouchbaseSearch Example
+
+`CouchbaseSearch` uses Couchbase's Search Vector Index for vector search capabilities.
 
 ```python agent_with_knowledge.py
 import os
@@ -166,6 +177,129 @@ agent.print_response("How to make Thai curry?", markdown=True)
   </div>
 </Card>
 
+## CouchbaseQuery Example
+
+`CouchbaseQuery` uses Couchbase's Query Service (SQL++) with Hyperscale Vector Index (Composite Vector Index) for vector search. This is available in Couchbase Server 8.0+ and provides an alternative to Search Vector Index-based search with different performance characteristics.
+
+### Key Differences from CouchbaseSearch
+
+- Uses Hyperscale Vector Index (SQL++/N1QL) for vector search instead of Search Vector Index
+- Requires Couchbase Server 8.0+ with Hyperscale Vector Index support
+- Supports different search types (ANN for approximate, KNN for exact nearest neighbor)
+- Supports multiple similarity metrics (COSINE, DOT, L2, EUCLIDEAN, etc.)
+- May offer different performance characteristics compared to Search Vector Index
+- Works with Couchbase Hyperscale Vector Indexes and Composite Vector Indexes
+
+```python couchbase_query_example.py
+import os
+from agno.agent import Agent
+from agno.embedder.openai import OpenAIEmbedder
+from agno.knowledge.pdf_url import PDFUrlKnowledgeBase
+from agno.vectordb.couchbase import CouchbaseQuery
+from couchbase.options import ClusterOptions, KnownConfigProfiles
+from couchbase.auth import PasswordAuthenticator
+
+# Couchbase connection settings
+username = os.getenv("COUCHBASE_USER")
+password = os.getenv("COUCHBASE_PASSWORD")
+connection_string = os.getenv("COUCHBASE_CONNECTION_STRING")
+
+# Create cluster options with authentication
+auth = PasswordAuthenticator(username, password)
+cluster_options = ClusterOptions(auth)
+cluster_options.apply_profile(KnownConfigProfiles.WanDevelopment)
+
+knowledge_base = PDFUrlKnowledgeBase(
+    urls=["https://agno-public.s3.amazonaws.com/recipes/ThaiRecipes.pdf"],
+    vector_db=CouchbaseQuery(
+        bucket_name="recipe_bucket",
+        scope_name="recipe_scope",
+        collection_name="recipes",
+        couchbase_connection_string=connection_string,
+        cluster_options=cluster_options,
+        search_type="ANN",  # Can be "ANN" or "KNN"
+        similarity="DOT",   # Can be "COSINE", "DOT", "L2", "EUCLIDEAN", etc.
+        n_probes=10,        # Number of probes for ANN search
+        embedder=OpenAIEmbedder(
+            id="text-embedding-3-large", 
+            dimensions=3072, 
+            api_key=os.getenv("OPENAI_API_KEY")
+        ),
+        overwrite=True
+    ),
+)
+
+# Load the knowledge base
+knowledge_base.load(recreate=True)
+
+# Create and use the agent
+agent = Agent(knowledge=knowledge_base, show_tool_calls=True)
+agent.print_response("How to make Thai curry?", markdown=True)
+```
+
+<Card title="Async Support for CouchbaseQuery ⚡">
+  <div className="mt-2">
+    <p>
+      CouchbaseQuery also supports asynchronous operations for better performance.
+    </p>
+    
+    ```python async_couchbase_query.py
+    import asyncio
+    import os
+    from agno.agent import Agent
+    from agno.embedder.openai import OpenAIEmbedder
+    from agno.knowledge.pdf_url import PDFUrlKnowledgeBase
+    from agno.vectordb.couchbase import CouchbaseQuery
+    from couchbase.options import ClusterOptions, KnownConfigProfiles
+    from couchbase.auth import PasswordAuthenticator
+
+    # Couchbase connection settings
+    username = os.getenv("COUCHBASE_USER")
+    password = os.getenv("COUCHBASE_PASSWORD")
+    connection_string = os.getenv("COUCHBASE_CONNECTION_STRING")
+
+    # Create cluster options with authentication
+    auth = PasswordAuthenticator(username, password)
+    cluster_options = ClusterOptions(auth)
+    cluster_options.apply_profile(KnownConfigProfiles.WanDevelopment)
+
+    knowledge_base = PDFUrlKnowledgeBase(
+        urls=["https://agno-public.s3.amazonaws.com/recipes/ThaiRecipes.pdf"],
+        vector_db=CouchbaseQuery(
+            bucket_name="recipe_bucket",
+            scope_name="recipe_scope",
+            collection_name="recipes",
+            couchbase_connection_string=connection_string,
+            cluster_options=cluster_options,
+            search_type="ANN",
+            similarity="DOT",
+            n_probes=10,
+            embedder=OpenAIEmbedder(
+                id="text-embedding-3-large", 
+                dimensions=3072, 
+                api_key=os.getenv("OPENAI_API_KEY")
+            ),
+            overwrite=True
+        ),
+    )
+
+    # Create and use the agent
+    agent = Agent(knowledge=knowledge_base, show_tool_calls=True)
+
+    async def run_agent():
+        await knowledge_base.aload(recreate=True)
+        await agent.aprint_response("How to make Thai curry?", markdown=True)
+
+    if __name__ == "__main__":
+        asyncio.run(run_agent())
+    ```
+    
+    <Tip className="mt-4">
+      Use <code>aload()</code> and <code>aprint_response()</code> methods with <code>asyncio.run()</code> for non-blocking operations in high-throughput applications.
+    </Tip>
+  </div>
+</Card>
+
 ## Key Configuration Notes
 
 ### Connection Profiles
@@ -174,9 +308,14 @@ Use `KnownConfigProfiles.WanDevelopment` for both local and cloud deployments to
 
 ## Couchbase Params
 
-<Snippet file="vectordb_couchbase_params.mdx" />
+<Snippet file="vector-db-couchbase-reference.mdx" />
 
 ## Developer Resources
 
-- View [Cookbook (Sync)](https://github.com/agno-agi/agno/blob/main/cookbook/agent_concepts/knowledge/vector_dbs/couchbase/couchbase_db.py)
-- View [Cookbook (Async)](https://github.com/agno-agi/agno/blob/main/cookbook/agent_concepts/knowledge/vector_dbs/couchbase/async_couchbase_db.py)
+### CouchbaseSearch (Search Vector Index-based)
+- View [Cookbook (Sync)](https://github.com/agno-agi/agno/blob/main/cookbook/knowledge/vector_db/couchbase_db/couchbase_db.py)
+- View [Cookbook (Async)](https://github.com/agno-agi/agno/blob/main/cookbook/knowledge/vector_db/couchbase_db/async_couchbase_db.py)
+
+### CouchbaseQuery (Hyperscale Vector Index-based)
+- View [Cookbook (Sync)](https://github.com/agno-agi/agno/blob/main/cookbook/knowledge/vector_db/couchbase_db/couchbase_query_db.py)
+- View [Cookbook (Async)](https://github.com/agno-agi/agno/blob/main/cookbook/knowledge/vector_db/couchbase_db/async_couchbase_query_db.py)
